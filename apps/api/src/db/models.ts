@@ -7,6 +7,7 @@ import {
   type InferCreationAttributes,
   type NonAttribute,
 } from 'sequelize';
+import type { CommissionStatus, LeadStatus, Product } from '@fieldmate/shared';
 import { config } from '../config.ts';
 
 export const sequelize = new Sequelize(config.DATABASE_URL, {
@@ -14,8 +15,6 @@ export const sequelize = new Sequelize(config.DATABASE_URL, {
   define: { underscored: true, timestamps: false },
 });
 
-export const PRODUCTS = ['solar_water_pump', 'water_tank', 'drip_irrigation_kit'] as const;
-export const LEAD_STATUSES = ['new', 'kyc_pending', 'kyc_done', 'customer'] as const;
 export const ID_TYPES = ['national_id', 'passport', 'alien_id'] as const;
 export const TICKET_CATEGORIES = ['payment', 'product', 'app', 'other'] as const;
 export const TICKET_STATUSES = ['open', 'resolved'] as const;
@@ -47,9 +46,9 @@ export class Lead extends Model<InferAttributes<Lead>, InferCreationAttributes<L
   declare phone: string;
   declare ward: string;
   declare county: string;
-  declare productInterest: (typeof PRODUCTS)[number];
+  declare productInterest: Product;
   /** new -> kyc_pending (waiting for KYC) -> kyc_done -> customer (has paid) */
-  declare status: CreationOptional<(typeof LEAD_STATUSES)[number]>;
+  declare status: CreationOptional<LeadStatus>;
   declare createdAt: CreationOptional<Date>;
   declare updatedAt: CreationOptional<Date>;
 }
@@ -134,7 +133,7 @@ export class Commission extends Model<
   declare agentId: number;
   declare paymentId: number;
   declare amount: number;
-  declare status: 'pending' | 'approved' | 'paid';
+  declare status: CommissionStatus;
   declare earnedAt: Date;
   declare payment?: NonAttribute<Payment>;
 }

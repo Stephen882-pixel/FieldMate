@@ -1,4 +1,5 @@
 // Replaces ALL data with the demo agent: npm run db:seed
+import { PRODUCTS } from '@fieldmate/shared';
 import bcrypt from 'bcryptjs';
 import {
   Agent,
@@ -6,7 +7,6 @@ import {
   KycRecord,
   Lead,
   Payment,
-  PRODUCTS,
   sequelize,
   Ticket,
   Upload,

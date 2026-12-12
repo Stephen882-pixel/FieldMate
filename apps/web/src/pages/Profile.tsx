@@ -2,6 +2,7 @@ import type { Agent, Ticket } from '@fieldmate/shared';
 import { useQuery } from '@tanstack/react-query';
 import { get, logout } from '../api.ts';
 import { QueryState } from '../components/QueryState.tsx';
+import { StatusBadge } from '../components/StatusBadge.tsx';
 import { initials, longDate } from '../format.ts';
 
 export function Profile({ agent }: { agent: Agent }) {
@@ -41,9 +42,7 @@ export function Profile({ agent }: { agent: Agent }) {
                     {ticket.reference} · {longDate(ticket.createdAt)}
                   </span>
                 </span>
-                <span className={`badge badge-${ticket.status}`}>
-                  {ticket.status === 'open' ? 'Open' : 'Resolved'}
-                </span>
+                <StatusBadge status={ticket.status} />
               </li>
             ))}
           </ul>

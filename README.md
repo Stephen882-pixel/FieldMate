@@ -4,7 +4,7 @@ A sales app for field agents who sell farm products, with an AI assistant that a
 interactive UI. It is a project for learning [A2UI](https://a2ui.org) (Agent-to-User Interface).
 
 Build order: API (done) → web app (done) → agent tools (done) → chat (done) → A2UI
-cards in the chat (done) → our own A2UI components.
+cards in the chat (done) → our own A2UI components (done) → polish.
 
 Learning A2UI? Start with [docs/A2UI-NOTES.md](docs/A2UI-NOTES.md).
 
@@ -31,6 +31,7 @@ Checks: `npm test`, `npm run typecheck`, `npm run lint`
 - `apps/api`: Express, Sequelize and Postgres
 - `apps/web`: the React PWA. It reads through the API, writes will go through the assistant
 - `packages/shared`: the types both sides agree on
+- `packages/catalog`: the components the assistant can put on a card
 
 ## API
 

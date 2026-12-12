@@ -8,7 +8,13 @@ import {
   type InferCreationAttributes,
   type NonAttribute,
 } from 'sequelize';
-import type { ChatPart, CommissionStatus, LeadStatus, Product } from '@fieldmate/shared';
+import type {
+  ChatPart,
+  CommissionStatus,
+  LeadStatus,
+  Product,
+  TicketStatus,
+} from '@fieldmate/shared';
 import { config } from '../config.ts';
 
 export const sequelize = new Sequelize(config.DATABASE_URL, {
@@ -18,7 +24,6 @@ export const sequelize = new Sequelize(config.DATABASE_URL, {
 
 export const ID_TYPES = ['national_id', 'passport', 'alien_id'] as const;
 export const TICKET_CATEGORIES = ['payment', 'product', 'app', 'other'] as const;
-export const TICKET_STATUSES = ['open', 'resolved'] as const;
 export const DISPUTE_ITEM_TYPES = ['sale', 'payout'] as const;
 
 // Functions, because Sequelize mutates these objects and columns must not share one.
@@ -160,7 +165,7 @@ export class Ticket extends Model<InferAttributes<Ticket>, InferCreationAttribut
   declare relatedType: CreationOptional<(typeof DISPUTE_ITEM_TYPES)[number] | null>;
   declare relatedId: CreationOptional<number | null>;
   declare description: string;
-  declare status: CreationOptional<(typeof TICKET_STATUSES)[number]>;
+  declare status: CreationOptional<TicketStatus>;
   /** T-1001 for tickets, D-1002 for disputes. Derived from the id, so never stored. */
   declare reference: CreationOptional<string>;
   declare createdAt: CreationOptional<Date>;

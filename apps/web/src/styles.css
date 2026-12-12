@@ -239,12 +239,15 @@ ul {
   color: #28487a;
 }
 .badge-kyc_pending,
-.badge-open {
+.badge-open,
+.badge-pending {
   background: var(--amber-tint);
   color: var(--amber);
 }
 .badge-kyc_done,
-.badge-resolved {
+.badge-resolved,
+.badge-approved,
+.badge-paid {
   background: var(--green-tint);
   color: var(--green-dark);
 }
@@ -709,4 +712,66 @@ ul {
   .chat-status {
     animation: none;
   }
+}
+
+/* A row of buttons wraps as a whole, never inside a button. */
+.card-slot {
+  accent-color: var(--green);
+}
+a2ui-basic-row:has(> a2ui-basic-button) {
+  flex-wrap: wrap;
+}
+.a2ui-button p {
+  white-space: nowrap;
+}
+
+/* Our own A2UI components */
+.a2ui-list-item-none .badge {
+  display: inline-block;
+  margin-top: 4px;
+}
+.money {
+  white-space: nowrap;
+}
+.photo {
+  flex: 1; /* Side by side in a Row. */
+  position: relative;
+  min-height: 96px;
+  padding: 10px;
+  border: 1.5px dashed #b9c2b5;
+  border-radius: 12px;
+  background: #fafbf9 center / cover;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.photo:focus-within {
+  outline: 2px solid var(--green);
+}
+.photo input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.photo-text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 600;
+}
+.photo-text svg {
+  color: var(--green);
+}
+.photo-text small {
+  font-size: 11px;
+  font-weight: 400;
+}
+.photo-text-over {
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: rgb(255 255 255 / 0.9);
 }

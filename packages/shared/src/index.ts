@@ -4,10 +4,17 @@ import type { AgentToRendererMessage } from '@a2ui/web_core/v1_0';
 
 export const PRODUCTS = ['solar_water_pump', 'water_tank', 'drip_irrigation_kit'] as const;
 export const LEAD_STATUSES = ['new', 'kyc_pending', 'kyc_done', 'customer'] as const;
+export const TICKET_STATUSES = ['open', 'resolved'] as const;
+export const COMMISSION_STATUSES = ['pending', 'approved', 'paid'] as const;
+
+/** Every status that has a badge. */
+export const STATUSES = [...LEAD_STATUSES, ...TICKET_STATUSES, ...COMMISSION_STATUSES] as const;
 
 export type Product = (typeof PRODUCTS)[number];
 export type LeadStatus = (typeof LEAD_STATUSES)[number];
-export type CommissionStatus = 'pending' | 'approved' | 'paid';
+export type TicketStatus = (typeof TICKET_STATUSES)[number];
+export type CommissionStatus = (typeof COMMISSION_STATUSES)[number];
+export type Status = (typeof STATUSES)[number];
 export type GroupBy = 'day' | 'week' | 'month';
 
 export type Agent = { id: number; name: string; phone: string; email: string; region: string };
@@ -65,7 +72,7 @@ export type Ticket = {
   type: 'ticket' | 'dispute';
   subject: string;
   description: string;
-  status: 'open' | 'resolved';
+  status: TicketStatus;
   createdAt: string;
 };
 

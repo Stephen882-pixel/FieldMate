@@ -2,9 +2,12 @@
 // when the chat is used.
 import type { ReactCatalogComponent } from '@a2ui/react';
 import { MessageProcessor } from '@a2ui/web_core';
-import { basicCatalog } from '@a2ui/web_core/catalogs/basic/v1';
 import type { AgentToRendererMessage } from '@a2ui/web_core/v1_0';
+import { createCatalog } from '@fieldmate/catalog';
 import type { CardData, ChatInput } from '@fieldmate/shared';
+import { ownComponents } from './ownComponents.tsx';
+
+const catalog = createCatalog<ReactCatalogComponent>(ownComponents);
 
 export class Cards {
   private readonly processor: MessageProcessor<ReactCatalogComponent>;
@@ -14,7 +17,7 @@ export class Cards {
   /** `onAction` runs when the user presses a button that talks to the assistant. */
   constructor(onAction: (input: ChatInput) => void) {
     this.processor = new MessageProcessor<ReactCatalogComponent>(
-      [basicCatalog],
+      [catalog],
       ({ name, surfaceId, context }) =>
         onAction({ kind: 'action', name, context, ...this.changes(surfaceId) }),
     );

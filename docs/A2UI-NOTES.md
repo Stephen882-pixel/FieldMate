@@ -26,13 +26,16 @@ We use protocol **v1.0**, the version a2ui.org calls current. All three packages
 ```ts
 // Server: apps/api/src/agent/ui.ts and loop.ts
 import { A2uiGenerator, CatalogConfig, ExpressFormatFactory } from '@a2ui/agent';
-import { basicCatalog } from '@a2ui/web_core/catalogs/basic/v1';
 import type { AgentToRendererMessage } from '@a2ui/web_core/v1_0';
 
 // Browser: apps/web/src/chat/cards.ts and ChatPanel.tsx
 import { A2uiSurface, MarkdownComponentContext } from '@a2ui/react';
 import { MessageProcessor } from '@a2ui/web_core';
+
+// Our own catalog: packages/catalog/src/index.ts and apps/web/src/chat/ownComponents.tsx
 import { basicCatalog } from '@a2ui/web_core/catalogs/basic/v1';
+import { CommonSchemas } from '@a2ui/web_core/v1_0';
+import { createComponentImplementation } from '@a2ui/react';
 ```
 
 ## 2. The building blocks
@@ -51,7 +54,7 @@ assistant shows is a surface. `createSurface` opens one and says which catalog i
 The list of components the agent may use, with their properties. It is the contract between the two
 sides: the server checks messages against it, and the browser has a real component for each entry.
 The **basic catalog** comes with A2UI: Text, Card, Row, Column, Button, TextField, ChoicePicker and
-so on. Later we add our own with `BarChart`, `PhotoCapture` and others.
+so on. We use part of it and add our own components, see section 5.
 
 ### Components are a flat list
 
@@ -154,9 +157,18 @@ the model is talked into it.
 The browser may already show half of it. The server deletes that card, tells the model what was wrong
 and lets it try once more. If that fails too, it asks for plain text.
 
-Two kinds of mistakes get past the SDK, so `findMistake` in `ui.ts` looks for them. Text that points at
-data that isn't there leaves the user with "Phone:" and nothing after it. A card with inputs but no
-button does nothing, because inputs never send anything by themselves.
+Some mistakes get past the SDK, because the card is valid A2UI and still no use to anyone.
+`findMistake` in `ui.ts` looks for these:
+
+- a value that points at data that isn't there, which shows as "Phone:" with nothing after it
+- an amount that isn't a number, or a status we don't know
+- inputs without a button, since inputs never send anything by themselves
+- a large total that is not the sum of the bars below it
+
+### Examples teach better than rules
+
+`examples.ts` holds complete cards for the model to copy. It copies them faithfully, mistakes
+included: one invalid check in the KYC example broke every KYC form. So a test draws every example.
 
 ## 4. From a button press to a reply
 
@@ -172,6 +184,46 @@ Typed text takes the same road. If a form is half filled in, its data goes along
 card as done (`surface-done`), the browser locks it, and the server refuses further presses. This is
 our own addition, not part of A2UI, and it does not depend on the model getting it right.
 
+## 5. Our own components
+
+| Component      | Shows                                               | Why it isn't a basic component                       |
+| -------------- | --------------------------------------------------- | ---------------------------------------------------- |
+| `MoneyText`    | `18450` as KES 18,450                               | The model passes a number, so we can check it        |
+| `StatusBadge`  | `kyc_pending` as a coloured label                   | The app decides on wording and colour, not the model |
+| `BarChart`     | Commissions per period, and lets the user tap a bar | There is no chart in the basic catalog               |
+| `PhotoCapture` | A button that takes and uploads a photo             | The basic catalog can't upload anything              |
+
+### One definition, two uses
+
+`packages/catalog` says what a component is: its name, and a Zod schema for its properties.
+
+- **The API** turns it into instructions for the model. The descriptions in the schema end up in the
+  prompt word for word, so they are written for the model. It also checks cards against it.
+- **The web app** attaches a React component to it in `ownComponents.tsx`. Forgetting one is a type
+  error, so the two sides can't drift apart.
+
+To add a component, add it to `components` in the catalog, then to `ownComponents`. If the model
+should know when to use it, add a line to `prompt.ts` or an example.
+
+### Values and setters
+
+A property declared as `DynamicNumber`, `DynamicString` and so on can be a fixed value or a path.
+`createComponentImplementation` resolves it first, so the React component just gets a number. It also
+gets a setter, like `setValue`, that writes to the card's data model.
+
+`PhotoCapture` shows why that is useful. The photo goes straight from the browser to
+`POST /api/uploads`, and only the returned id goes into the data model. The model never sees the
+photo. It gets `idFrontFileId: 31` when the user presses the button.
+
+`BarChart` uses both directions. A tap first stores the bar with `setSelected`, then runs the
+action, whose context reads that same path. That is how an action can say which bar was tapped.
+
+### Extending a catalog
+
+`basicCatalog.derive(...)` makes a new catalog from parts of another one plus your own components. It
+has its own id, and every card names the catalog it uses. Migration `004` renamed the catalog in
+cards that were saved before ours existed.
+
 ## Where the docs and the packages disagree
 
 We follow the packages.
@@ -180,6 +232,8 @@ We follow the packages.
   still show the older `path` and `call`.
 - The types say prompt examples are "keyed by name". They are keyed by catalog id, and any other key is
   ignored without a warning.
+- `required` accepts a checkbox that is not ticked, because `false` is a value. Use `and` with the
+  checkbox and `true`.
 - The `@a2ui/react` README shows a `checks` property on components. In v1.0 it is `@checks`.
 - `Text` only has the variants `body` and `caption`. Headings are written as Markdown (`### Title`),
   which needs a `MarkdownContext` around the surface.

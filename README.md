@@ -3,7 +3,7 @@
 A sales app for field agents who sell farm products, with an AI assistant that answers with
 interactive UI. It is a project for learning [A2UI](https://a2ui.org) (Agent-to-User Interface).
 
-Build order: API (done) → web app (done) → agent tools → A2UI chat widget.
+Build order: API (done) → web app (done) → agent tools (done) → A2UI chat widget.
 
 ## Setup
 
@@ -53,3 +53,34 @@ signed-in agent's data. Amounts are whole shillings (KES), dates are `YYYY-MM-DD
 | `GET /api/disputes/items`              | Recent sales and payouts that can be disputed    |
 | `POST /api/disputes`                   | Raise a dispute                                  |
 | `POST /api/uploads`                    | Upload an image (`file` field), returns its id   |
+| `GET /api/conversations`               | The agent's chats, newest first                  |
+| `POST /api/conversations`              | Start a chat                                     |
+| `GET /api/conversations/:id/messages`  | What was said in a chat                          |
+| `POST /api/chat/:id/messages`          | Send a message, the reply is streamed            |
+
+## The assistant
+
+`apps/api/src/agent` holds the agent loop. One user message goes like this:
+
+1. `controllers/chat.ts` saves the message and loads the conversation so far.
+2. `agent/loop.ts` sends it to DeepSeek with the list of tools.
+3. If the model asks for a tool, `agent/tools.ts` checks the arguments and runs the matching
+   service. The result goes back to the model, and step 2 repeats (six times at most).
+4. When the model answers without calling a tool, the turn is over.
+
+Tools get the agent's id from the login token. The model never chooses whose data it sees.
+
+To try it from a terminal, set `DEEPSEEK_API_KEY` in `.env`, restart the API, then:
+
+```sh
+API=http://localhost:4000/api
+TOKEN=$(curl -s $API/auth/login -H 'Content-Type: application/json' \
+  -d '{"email":"amina@fieldmate.test","password":"fieldmate"}' | jq -r .token)
+CHAT=$(curl -s -X POST $API/conversations -H "Authorization: Bearer $TOKEN" | jq .id)
+
+curl -N $API/chat/$CHAT/messages -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"kind":"text","text":"How much did I earn in November?"}'
+```
+
+Run the last command again with another `text` to continue the same conversation.

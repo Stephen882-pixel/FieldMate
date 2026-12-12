@@ -7,6 +7,13 @@ const env = z
     WEB_ORIGIN: z.string().default('http://localhost:5173'),
     UPLOAD_DIR: z.string().default('./uploads'),
     PORT: z.coerce.number().default(4000),
+    // Optional, so the rest of the app runs without the assistant. An empty value counts as unset.
+    DEEPSEEK_API_KEY: z.string().optional(),
+    DEEPSEEK_MODEL: z
+      .string()
+      .default('')
+      .transform((model) => model || 'deepseek-flash'),
+    DEEPSEEK_BASE_URL: z.url().default('https://api.deepseek.com'),
   })
   .safeParse(process.env);
 

@@ -32,6 +32,17 @@ export function get<T>(path: string, query: Record<string, string | number | und
   });
 }
 
+export function post<T>(path: string, body: unknown) {
+  return request<T>(path, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${getSession()?.token}`,
+    },
+    body: JSON.stringify(body),
+  });
+}
+
 async function request<T>(path: string, init: RequestInit): Promise<T> {
   const res = await fetch(`/api${path}`, init).catch(() => null);
   if (!res) throw new Error(UNREACHABLE);

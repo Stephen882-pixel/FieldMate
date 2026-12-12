@@ -1,10 +1,9 @@
+import type { CommissionBucket, Sale } from '@fieldmate/shared';
 import { QueryTypes } from 'sequelize';
 import type { z } from 'zod';
 import { TIME_ZONE } from '../config.ts';
 import { sequelize } from '../db/models.ts';
 import type { commissionDetailInput, commissionsInput } from '../schemas.ts';
-
-type Bucket = { start: string; end: string; total: number; pending: number };
 
 /**
  * Totals per day, week or month, including empty ones so charts have no gaps.
@@ -14,7 +13,7 @@ export async function getCommissions(
   agentId: number,
   { from, to, groupBy }: z.infer<typeof commissionsInput>,
 ) {
-  const buckets = await sequelize.query<Bucket>(
+  const buckets = await sequelize.query<CommissionBucket>(
     `WITH steps AS (
        SELECT step
        FROM generate_series(
@@ -60,22 +59,14 @@ export async function getCommissions(
   };
 }
 
-type Sale = {
-  id: number;
-  customer: string;
-  product: string;
-  saleAmount: number;
-  commission: number;
-  status: 'pending' | 'approved' | 'paid';
-  earnedAt: Date;
-};
+type SaleRow = Omit<Sale, 'earnedAt'> & { earnedAt: Date };
 
 /** The sales behind one bar of the chart. */
 export function getCommissionDetail(
   agentId: number,
   { from, to }: z.infer<typeof commissionDetailInput>,
 ) {
-  return sequelize.query<Sale>(
+  return sequelize.query<SaleRow>(
     `SELECT c.id, l.full_name AS customer, l.product_interest AS product,
             p.amount AS "saleAmount", c.amount AS commission, c.status, c.earned_at AS "earnedAt"
      FROM commissions c

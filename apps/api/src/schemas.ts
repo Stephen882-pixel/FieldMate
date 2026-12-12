@@ -1,13 +1,7 @@
 // Input rules for every operation. REST controllers use them now, agent tools will reuse them.
+import { LEAD_STATUSES, PRODUCTS } from '@fieldmate/shared';
 import { z } from 'zod';
-import {
-  DISPUTE_ITEM_TYPES,
-  ID_TYPES,
-  LEAD_STATUSES,
-  PRODUCTS,
-  TICKET_CATEGORIES,
-  TICKET_STATUSES,
-} from './db/models.ts';
+import { DISPUTE_ITEM_TYPES, ID_TYPES, TICKET_CATEGORIES, TICKET_STATUSES } from './db/models.ts';
 import { today } from './dates.ts';
 
 const line = z.string().trim().min(1).max(120);

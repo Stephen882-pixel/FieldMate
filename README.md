@@ -3,7 +3,7 @@
 A sales app for field agents who sell farm products, with an AI assistant that answers with
 interactive UI. It is a project for learning [A2UI](https://a2ui.org) (Agent-to-User Interface).
 
-Build order: **API** (done) → web app → agent tools → A2UI chat widget.
+Build order: API (done) → web app (done) → agent tools → A2UI chat widget.
 
 ## Setup
 
@@ -16,11 +16,18 @@ docker compose up -d --wait
 npm run db:migrate
 npm run db:seed            # replaces all data with the demo agent
 npm run dev:api            # http://localhost:4000
+npm run dev:web            # http://localhost:5173, in a second terminal
 ```
 
 Demo login: `amina@fieldmate.test` / `fieldmate`
 
 Checks: `npm test`, `npm run typecheck`, `npm run lint`
+
+## Layout
+
+- `apps/api`: Express, Sequelize and Postgres
+- `apps/web`: the React PWA. It reads through the API, writes will go through the assistant
+- `packages/shared`: the types both sides agree on
 
 ## API
 

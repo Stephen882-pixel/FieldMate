@@ -1,12 +1,14 @@
 import { createServer } from 'node:http';
 import { json } from 'node:stream/consumers';
 import { RendererState } from '@a2ui/agent';
-import { basicCatalog } from '@a2ui/web_core/catalogs/basic/v1';
+import type { ComponentApi } from '@a2ui/web_core';
+import { components, createCatalog } from '@fieldmate/catalog';
 import type { ChatInput, ChatMessage, ChatStreamEvent } from '@fieldmate/shared';
 import jwt from 'jsonwebtoken';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
-import { examples, findMistake, ui } from '../src/agent/ui.ts';
+import { examples } from '../src/agent/examples.ts';
+import { findMistake, ui } from '../src/agent/ui.ts';
 import { app } from '../src/app.ts';
 import { migrator } from '../src/db/migrate.ts';
 import { Agent, Lead, sequelize } from '../src/db/models.ts';
@@ -211,7 +213,7 @@ const press = (surfaceId: string): ChatInput => ({
 
 /** Draws the events like the browser does. Throws if a message doesn't fit. */
 function draw(parts: { type: string }[]) {
-  const browser = new RendererState([basicCatalog]);
+  const browser = new RendererState([createCatalog<ComponentApi>(components)]);
   for (const part of parts)
     if ('message' in part && part.type === 'a2ui') browser.apply(part.message);
   return browser;
@@ -309,11 +311,11 @@ function mistakeIn(card: string) {
 
 test('the examples in the prompt are valid cards', () => {
   const cards = examples.match(/<a2ui>[^]*?<\/a2ui>/g)!;
-  expect(cards).toHaveLength(6);
+  expect(cards).toHaveLength(7);
   // One state for all of them, because one example updates the card before it.
   const state = ui.createState();
   for (const card of cards) ui.parseResponse(card, { state });
-  expect(state.surfaceIds).toHaveLength(4);
+  expect(state.surfaceIds).toHaveLength(5);
   for (const id of state.surfaceIds) expect(findMistake(state.getSurface(id)!)).toBeUndefined();
   expect(ui.promptSnippet).toContain(examples);
   expect(ui.promptSnippet).not.toContain('• Image(');
@@ -329,9 +331,16 @@ test.each([
   ['a row value', 'List(_template($/rows, row))\nrow = Text(formatString("${name}"))', true],
   ['a missing row value', 'List(_template($/rows, row))\nrow = Text($nme)', false],
   ['inputs without a button', 'TextField("Name", $/d/ref)', false],
+  ['a status from a row', 'List(_template($/rows, row))\nrow = StatusBadge($status)', true],
+  ['a status in our own words', 'StatusBadge("KYC pending")', false],
+  ['an amount as text', 'MoneyText($/d/ref)', false],
+  ['bars without numbers', 'BarChart($/rows)', false],
+  ['a total that matches', 'Column([MoneyText(900, "large"), BarChart($/bars)])', true],
+  ['a total that does not', 'Column([MoneyText(800, "large"), BarChart($/bars)])', false],
   ['an empty list', 'List(_template($/none, row))\nrow = Text($name)', true],
 ])('checks that a card works: %s', (_name, text, isFine) => {
-  const data = '$/d = {ref: "D-1"}\n$/rows = [{name: "Grace"}]\n$/none = []';
+  const data =
+    '$/d = {ref: "D-1"}\n$/rows = [{name: "Grace", status: "new"}]\n$/bars = [{label: "Oct", value: 400}, {label: "Nov", value: 500}]\n$/none = []';
   const problem = mistakeIn(
     `<a2ui>\nsurface("x-1")\n${data}\nroot = Card(body)\nbody = ${text}\n</a2ui>`,
   );

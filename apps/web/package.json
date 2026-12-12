@@ -10,6 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@fieldmate/catalog": "*",
     "@a2ui/react": "^0.17.1",
     "@a2ui/web_core": "^0.18.0",
     "@fieldmate/shared": "*",

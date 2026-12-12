@@ -42,6 +42,15 @@ export async function postForStream(path: string, body: unknown, signal: AbortSi
   return res.body!.pipeThrough(new TextDecoderStream());
 }
 
+/** Uploads a photo and returns its id. */
+export async function uploadPhoto(photo: Blob) {
+  const body = new FormData();
+  body.set('file', photo, 'photo.jpg');
+  const headers = { Authorization: `Bearer ${getSession()?.token}` };
+  const res = await send('/uploads', { method: 'POST', headers, body });
+  return ((await res.json()) as { id: number }).id;
+}
+
 const postAs = (body: unknown): RequestInit => ({
   method: 'POST',
   headers: {

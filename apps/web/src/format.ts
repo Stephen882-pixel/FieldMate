@@ -1,4 +1,4 @@
-import type { LeadStatus, Product } from '@fieldmate/shared';
+import type { Product, Status } from '@fieldmate/shared';
 
 const TIME_ZONE = 'Africa/Nairobi';
 
@@ -8,11 +8,16 @@ export const PRODUCT_LABELS: Record<Product, string> = {
   drip_irrigation_kit: 'Drip irrigation kit',
 };
 
-export const STATUS_LABELS: Record<LeadStatus, string> = {
+export const STATUS_LABELS: Record<Status, string> = {
   new: 'New',
   kyc_pending: 'KYC pending',
   kyc_done: 'KYC done',
   customer: 'Customer',
+  open: 'Open',
+  resolved: 'Resolved',
+  pending: 'Pending',
+  approved: 'Approved',
+  paid: 'Paid',
 };
 
 export const number = (value: number) => value.toLocaleString('en-KE');

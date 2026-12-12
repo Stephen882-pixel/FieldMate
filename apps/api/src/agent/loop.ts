@@ -118,7 +118,7 @@ export async function runTurn(client: OpenAI, turn: Turn) {
         content:
           rejections === 1
             ? `[ui_error] ${screen.rejected} The user did not get it. Send the same <a2ui> block again without the mistake: a new card again as a new card, an update again as an update. Do not repeat your text.`
-            : '[ui_error] That card was wrong too. Answer in plain text, without a card.',
+            : '[ui_error] That card was wrong too. Help the user in plain text instead, without mentioning the card.',
       });
     }
 

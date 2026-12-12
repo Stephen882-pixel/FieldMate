@@ -87,7 +87,7 @@ function leadStatus(index: number) {
 
 await sequelize.transaction(async (transaction) => {
   await sequelize.query(
-    'TRUNCATE agents, leads, uploads, kyc_records, payments, commissions, tickets RESTART IDENTITY',
+    'TRUNCATE agents, leads, uploads, kyc_records, payments, commissions, tickets, conversations, chat_events RESTART IDENTITY',
     { transaction },
   );
 

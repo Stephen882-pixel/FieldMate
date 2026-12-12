@@ -42,7 +42,7 @@ export const submitKycInput = z.object({
   consent: z.literal(true, 'The customer must agree to the ID check'),
 });
 
-const dateRange = z
+export const commissionDetailInput = z
   .object({ from: z.iso.date(), to: z.iso.date() })
   .refine(({ from, to }) => from <= to, '"from" must not be after "to"')
   .refine(
@@ -50,10 +50,10 @@ const dateRange = z
     'The range can be at most one year',
   );
 
-export const commissionsInput = z
-  .object({ groupBy: z.enum(['day', 'week', 'month']).default('week') })
-  .and(dateRange);
-export const commissionDetailInput = dateRange;
+// safeExtend keeps the two range checks above.
+export const commissionsInput = commissionDetailInput.safeExtend({
+  groupBy: z.enum(['day', 'week', 'month']).default('week'),
+});
 
 export const raiseTicketInput = z.object({
   category: z.enum(TICKET_CATEGORIES),
@@ -66,3 +66,8 @@ export const raiseDisputeInput = z.object({
   description: paragraph,
 });
 export const listTicketsInput = z.object({ status: z.enum(TICKET_STATUSES).optional() });
+
+export const chatMessageInput = z.object({
+  kind: z.literal('text'),
+  text: z.string().trim().min(1).max(4000),
+});

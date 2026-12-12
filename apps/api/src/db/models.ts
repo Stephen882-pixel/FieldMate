@@ -1,3 +1,4 @@
+import type { ChatCompletionMessageParam } from 'openai/resources';
 import {
   DataTypes,
   Model,
@@ -186,6 +187,53 @@ Ticket.init(
     updatedAt: now(),
   },
   { sequelize, tableName: 'tickets', timestamps: true },
+);
+
+export class Conversation extends Model<
+  InferAttributes<Conversation>,
+  InferCreationAttributes<Conversation>
+> {
+  declare id: CreationOptional<number>;
+  declare agentId: number;
+  declare title: CreationOptional<string>;
+  declare createdAt: CreationOptional<Date>;
+  declare updatedAt: CreationOptional<Date>;
+}
+Conversation.init(
+  {
+    id: id(),
+    agentId: integer(),
+    title: { ...text(), defaultValue: 'New chat' },
+    createdAt: now(),
+    updatedAt: now(),
+  },
+  { sequelize, tableName: 'conversations', timestamps: true },
+);
+
+/** One step of a conversation. Ordered by id. */
+export class ChatEvent extends Model<
+  InferAttributes<ChatEvent>,
+  InferCreationAttributes<ChatEvent>
+> {
+  declare id: CreationOptional<number>;
+  declare conversationId: number;
+  declare role: 'user' | 'agent';
+  /** text is shown in the chat. tool (calls and their results) is only for the model. */
+  declare kind: 'text' | 'tool';
+  /** The exact message the model saw or wrote, so a conversation can be continued as it was. */
+  declare payload: ChatCompletionMessageParam;
+  declare createdAt: CreationOptional<Date>;
+}
+ChatEvent.init(
+  {
+    id: id(),
+    conversationId: integer(),
+    role: text(),
+    kind: text(),
+    payload: { type: DataTypes.JSONB, allowNull: false },
+    createdAt: now(),
+  },
+  { sequelize, tableName: 'chat_events' },
 );
 
 Payment.belongsTo(Lead, { as: 'lead', foreignKey: 'leadId' });

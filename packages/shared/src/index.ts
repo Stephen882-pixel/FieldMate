@@ -66,3 +66,14 @@ export type Ticket = {
   status: 'open' | 'resolved';
   createdAt: string;
 };
+
+export type Conversation = { id: number; title: string; updatedAt: string };
+export type ChatMessage = { id: number; role: 'user' | 'agent'; text: string };
+
+/** What the chat endpoint streams back, one Server-Sent Event each. */
+export type ChatStreamEvent =
+  | { type: 'text-delta'; text: string }
+  | { type: 'text-done' }
+  | { type: 'tool-status'; text: string }
+  | { type: 'error'; message: string }
+  | { type: 'done' };

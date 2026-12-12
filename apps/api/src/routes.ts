@@ -1,5 +1,7 @@
 import { Router } from 'express';
+import { rateLimit } from 'express-rate-limit';
 import * as auth from './controllers/auth.ts';
+import * as chat from './controllers/chat.ts';
 import * as commissions from './controllers/commissions.ts';
 import * as home from './controllers/home.ts';
 import * as leads from './controllers/leads.ts';
@@ -31,3 +33,16 @@ routes.get('/disputes/items', tickets.listDisputeItems);
 routes.post('/disputes', tickets.raiseDispute);
 
 routes.post('/uploads', uploadImage, uploads.create);
+
+routes.get('/conversations', chat.list);
+routes.post('/conversations', chat.create);
+routes.get('/conversations/:id/messages', chat.history);
+
+// Every message costs money, so each agent gets 20 a minute.
+const chatLimit = rateLimit({
+  windowMs: 60_000,
+  limit: 20,
+  keyGenerator: (req) => String(req.agentId),
+  message: { error: 'Too many messages. Wait a minute and try again.' },
+});
+routes.post('/chat/:id/messages', chatLimit, chat.sendMessage);

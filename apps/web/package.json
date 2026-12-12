@@ -10,6 +10,9 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@a2ui/markdown-it": "^0.2.6",
+    "@a2ui/react": "^0.17.1",
+    "@a2ui/web_core": "^0.18.0",
     "@fieldmate/shared": "*",
     "@fontsource-variable/inter": "^5.3.1",
     "@fontsource-variable/space-grotesk": "^5.3.1",

@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
+import * as a2uiTrial from './controllers/a2ui-trial.ts';
 import * as auth from './controllers/auth.ts';
 import * as chat from './controllers/chat.ts';
 import * as commissions from './controllers/commissions.ts';
@@ -46,3 +47,6 @@ const chatLimit = rateLimit({
   message: { error: 'Too many messages. Wait a minute and try again.' },
 });
 routes.post('/chat/:id/messages', chatLimit, chat.sendMessage);
+
+routes.get('/a2ui-trial', a2uiTrial.open);
+routes.post('/a2ui-trial', a2uiTrial.act);

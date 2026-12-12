@@ -13,6 +13,37 @@
   --amber-tint: #fbf0dd;
   --heading: 'Space Grotesk Variable', sans-serif;
   --nav-height: calc(72px + env(safe-area-inset-bottom));
+
+  /* A2UI components read these, so agent-made UI looks like the rest of the app. */
+  color-scheme: light;
+  --a2ui-color-background: var(--bg);
+  --a2ui-color-on-background: var(--ink);
+  --a2ui-color-surface: var(--card);
+  --a2ui-color-on-surface: var(--ink);
+  --a2ui-color-primary: var(--green);
+  --a2ui-color-secondary: var(--card);
+  --a2ui-color-on-secondary: var(--ink);
+  --a2ui-color-border: var(--border-strong);
+  --a2ui-color-input: #fafbf9;
+  --a2ui-color-on-input: var(--ink);
+  --a2ui-border-radius: 12px;
+  --a2ui-font-family-title: var(--heading);
+  --a2ui-font-size: 14px;
+  --a2ui-label-font-size: 12px;
+  --a2ui-card-padding: 16px;
+  --a2ui-card-margin: 0;
+  --a2ui-card-border-radius: 16px;
+  --a2ui-card-box-shadow: none;
+  --a2ui-column-gap: 12px;
+  --a2ui-button-padding: 12px 16px;
+  --a2ui-button-margin: 0;
+  --a2ui-button-border-radius: 12px;
+  --a2ui-button-font-weight: 600;
+  --a2ui-textfield-padding: 11px 12px;
+  --a2ui-textfield-border-radius: 10px;
+  --a2ui-choicepicker-gap: 8px;
+  --a2ui-choicepicker-chip-padding: 12px 14px;
+  --a2ui-choicepicker-chip-font-size: 13px;
 }
 
 * {
@@ -442,4 +473,10 @@ ul {
   font-size: 11px;
   line-height: 15px;
   color: var(--muted);
+}
+
+.message pre {
+  margin-top: 12px;
+  overflow-x: auto;
+  font-size: 12px;
 }

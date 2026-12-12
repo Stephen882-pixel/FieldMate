@@ -3,7 +3,10 @@
 A sales app for field agents who sell farm products, with an AI assistant that answers with
 interactive UI. It is a project for learning [A2UI](https://a2ui.org) (Agent-to-User Interface).
 
-Build order: API (done) → web app (done) → agent tools (done) → A2UI chat widget.
+Build order: API (done) → web app (done) → agent tools (done) → A2UI trial run
+(done) → A2UI chat widget.
+
+Learning A2UI? Start with [docs/A2UI-NOTES.md](docs/A2UI-NOTES.md).
 
 ## Setup
 

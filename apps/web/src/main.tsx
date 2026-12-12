@@ -2,7 +2,7 @@ import '@fontsource-variable/inter';
 import '@fontsource-variable/space-grotesk';
 import './styles.css';
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { lazy, StrictMode, Suspense, useState } from 'react';
+import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { getSession } from './api.ts';
@@ -17,8 +17,6 @@ import { Profile } from './pages/Profile.tsx';
 // TanStack Query assumes we start online, which is wrong when the app is opened offline.
 onlineManager.setOnline(navigator.onLine);
 
-const A2uiTrial = lazy(() => import('./pages/A2uiTrial.tsx'));
-
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1 } } });
 
 function App() {
@@ -32,14 +30,6 @@ function App() {
         <Route path="leads/:id" element={<LeadDetail />} />
         <Route path="earnings" element={<Earnings />} />
         <Route path="profile" element={<Profile agent={session.agent} />} />
-        <Route
-          path="a2ui"
-          element={
-            <Suspense>
-              <A2uiTrial />
-            </Suspense>
-          }
-        />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

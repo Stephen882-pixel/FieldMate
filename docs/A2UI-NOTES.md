@@ -24,29 +24,27 @@ We use protocol **v1.0**, the version a2ui.org calls current. All three packages
 | `@a2ui/agent`    | 0.4       | On the server: teaching the model A2UI and checking what it writes |
 
 ```ts
-// Server
-import { validatePayload } from '@a2ui/agent';
+// Server: apps/api/src/agent/ui.ts and loop.ts
+import { A2uiGenerator, CatalogConfig, ExpressFormatFactory } from '@a2ui/agent';
 import { basicCatalog } from '@a2ui/web_core/catalogs/basic/v1';
-import { ActionMessageSchema, type AgentToRendererMessage } from '@a2ui/web_core/v1_0';
+import type { AgentToRendererMessage } from '@a2ui/web_core/v1_0';
 
-// Browser
-import { A2uiSurface, MarkdownContext } from '@a2ui/react';
+// Browser: apps/web/src/chat/cards.ts and ChatPanel.tsx
+import { A2uiSurface, MarkdownComponentContext } from '@a2ui/react';
 import { MessageProcessor } from '@a2ui/web_core';
 import { basicCatalog } from '@a2ui/web_core/catalogs/basic/v1';
 ```
 
-## 2. The trial run
+## 2. The building blocks
 
-Log in, then open http://localhost:5173/a2ui. The server sends a form, you press a button, and the
-server changes the form. The page lists every message, so you can open each one and read it.
-
-There is no model involved. The card is hard-coded in `apps/api/src/controllers/a2ui-trial.ts` and
-drawn by `apps/web/src/pages/A2uiTrial.tsx`.
+To see these for yourself, ask the assistant to "Register a new lead" with the browser's network tab
+open, and read the reply of the `messages` request. Every line with `"type":"a2ui"` holds one A2UI
+message.
 
 ### Surface
 
 One independent piece of UI with its own id, components and data. In the chat, each card the
-assistant shows will be a surface. `createSurface` opens one and says which catalog it uses.
+assistant shows is a surface. `createSurface` opens one and says which catalog it uses.
 
 ### Catalog
 
@@ -80,10 +78,12 @@ It works in both directions: typing in the field updates `/lead/fullName`, and c
 
 ### Changing a surface
 
-- `updateDataModel` changes only data. The **Clear** button uses it to empty the form. Prefer this
-  one: it is small, and the layout stays as it is.
-- `updateComponents` adds or replaces components. **Register lead** uses it to turn the form into a
-  receipt.
+- `updateDataModel` changes only data. If you type "make it a water tank" while the form is open, the
+  assistant sends just this, and what you had filled in stays. It is small, and the layout stays as
+  it is, so prefer it.
+- `updateComponents` adds or replaces components. A streamed card arrives as `createSurface` followed
+  by several of these, which is why it grows on screen.
+- `deleteSurface` removes the card. The assistant does this when you press Cancel.
 
 ### Action
 
@@ -99,22 +99,29 @@ any other input.
 
 ### Checks
 
-Rules that run in the browser without asking the server. **Register lead** has a `required` check on
-the name, so it stays off until there is one.
+Rules that run in the browser without asking the server. The form's main button has a `required` check
+for each field, so it stays off until they are filled in. Checks can sit on the fields too, but then
+A2UI shows every error before the user has typed anything.
 
 ### Styling
 
 The agent can't choose colours or sizes. A2UI components read CSS variables such as
 `--a2ui-color-primary`, which we set once in `apps/web/src/styles.css`.
 
-## 3. How the model will write A2UI
+### Template
 
-Not used in the app yet, but tried out: DeepSeek wrote three valid surfaces out of three.
+A list shows the same row for every item in the data. The card holds one row component and a path to
+the items, and the paths inside the row are relative to its item.
 
-1. `A2uiGenerator` turns the catalog into instructions, which we add to the system prompt. For the
-   basic catalog that is about 5,000 tokens. DeepSeek caches them after the first message.
-2. The model mixes normal text with blocks in **A2UI Express**, a short notation that takes about
-   half the characters of the JSON:
+## 3. How the model writes A2UI
+
+`apps/api/src/agent/ui.ts` sets this up, and `loop.ts` uses it.
+
+1. **Teaching.** `A2uiGenerator` turns the catalog into instructions (`promptSnippet`) that we add to
+   the system prompt. That is about 5,000 tokens, which DeepSeek caches after the first message. Our
+   own rules on when to show a card are in `prompt.ts`.
+2. **Writing.** The model mixes normal text with blocks in **A2UI Express**, a short notation that
+   takes about half the characters of the JSON:
 
    ```
    <a2ui>
@@ -126,8 +133,44 @@ Not used in the app yet, but tried out: DeepSeek wrote three valid surfaces out 
    </a2ui>
    ```
 
-3. The SDK reads the reply as it streams, separates text from UI, turns Express into the JSON
-   messages above, and rejects anything that does not fit the catalog.
+3. **Checking.** `openStream` reads the reply as it arrives, separates text from cards, turns Express
+   into JSON messages, and rejects anything that does not fit the catalog or the cards on screen.
+
+### The server's copy of the screen
+
+An update only makes sense for a card that exists, so the server needs to know what the user sees. A
+`RendererState` is that copy. We rebuild it for every message by replaying the saved A2UI messages
+(`getCards` in `services/conversations.ts`). The browser does the same replay when the chat is
+reopened.
+
+### A smaller catalog
+
+We leave out images, video, audio and links. An image is loaded from whatever address the model
+writes, and that address could carry customer data. What isn't in the catalog can't be used, however
+the model is talked into it.
+
+### When a card is wrong
+
+The browser may already show half of it. The server deletes that card, tells the model what was wrong
+and lets it try once more. If that fails too, it asks for plain text.
+
+Two kinds of mistakes get past the SDK, so `findMistake` in `ui.ts` looks for them. Text that points at
+data that isn't there leaves the user with "Phone:" and nothing after it. A card with inputs but no
+button does nothing, because inputs never send anything by themselves.
+
+## 4. From a button press to a reply
+
+1. `Cards` in `apps/web/src/chat/cards.ts` gets the action and adds what the user has filled in.
+2. It goes to the same endpoint as typed text, as `{ kind: "action", ... }`.
+3. The server turns it into a message the model can read: `[ui_action] {...}`.
+4. The agent loop runs as usual.
+
+Typed text takes the same road. If a form is half filled in, its data goes along as `[ui_state]`, so
+"register it" works too.
+
+**A form can't be submitted twice.** When a button leads to a successful save, the server marks the
+card as done (`surface-done`), the browser locks it, and the server refuses further presses. This is
+our own addition, not part of A2UI, and it does not depend on the model getting it right.
 
 ## Where the docs and the packages disagree
 
@@ -135,6 +178,8 @@ We follow the packages.
 
 - Names changed in v1.0. Bindings are `@path` and function calls are `@call`. Many examples online
   still show the older `path` and `call`.
+- The types say prompt examples are "keyed by name". They are keyed by catalog id, and any other key is
+  ignored without a warning.
 - The `@a2ui/react` README shows a `checks` property on components. In v1.0 it is `@checks`.
 - `Text` only has the variants `body` and `caption`. Headings are written as Markdown (`### Title`),
   which needs a `MarkdownContext` around the surface.

@@ -1,5 +1,6 @@
 import type { ChatMessage } from '@fieldmate/shared';
-import type { ChatCompletionMessageParam } from 'openai/resources';
+import type { Entry } from '../agent/loop.ts';
+import { ui } from '../agent/ui.ts';
 import { ChatEvent, Conversation } from '../db/models.ts';
 import { HttpError } from '../errors.ts';
 
@@ -20,14 +21,16 @@ export async function getConversation(agentId: number, id: number) {
   return conversation;
 }
 
-/** The messages a person would see, without the tool traffic. */
+/** What the user saw, in order. Replaying the parts rebuilds the cards too. */
 export async function getHistory(agentId: number, id: number): Promise<ChatMessage[]> {
   await getConversation(agentId, id);
   const events = await ChatEvent.findAll({
-    where: { conversationId: id, kind: 'text' },
+    where: { conversationId: id },
     order: [['id', 'ASC']],
   });
-  return events.map(({ id, role, payload }) => ({ id, role, text: String(payload.content) }));
+  return events
+    .filter((event) => event.display.length > 0)
+    .map(({ id, role, display }) => ({ id, role, parts: display }));
 }
 
 export async function getModelMessages(conversationId: number) {
@@ -41,16 +44,25 @@ export async function getModelMessages(conversationId: number) {
   return messages.slice(messages.findIndex((message) => message.role === 'user'));
 }
 
-export async function saveMessages(
-  conversation: Conversation,
-  messages: ChatCompletionMessageParam[],
-) {
+/** Rebuilds the cards as they are on the user's screen, and which of them are finished. */
+export async function getCards(agentId: number, id: number) {
+  const parts = (await getHistory(agentId, id)).flatMap((message) => message.parts);
+  const cards = ui.createState();
+  const done = new Set<string>();
+  for (const part of parts) {
+    if (part.type === 'a2ui') cards.apply(part.message);
+    if (part.type === 'surface-done') done.add(part.surfaceId);
+  }
+  return { cards, done };
+}
+
+export async function saveEntries(conversation: Conversation, entries: Entry[]) {
   await ChatEvent.bulkCreate(
-    messages.map((message) => ({
+    entries.map(({ payload, display }) => ({
       conversationId: conversation.id,
-      role: message.role === 'user' ? ('user' as const) : ('agent' as const),
-      kind: message.role !== 'tool' && message.content ? ('text' as const) : ('tool' as const),
-      payload: message,
+      role: payload.role === 'user' ? ('user' as const) : ('agent' as const),
+      payload,
+      display,
     })),
   );
   conversation.changed('updatedAt', true);

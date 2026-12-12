@@ -1,9 +1,12 @@
 import { createServer } from 'node:http';
 import { json } from 'node:stream/consumers';
-import type { ChatStreamEvent } from '@fieldmate/shared';
+import { RendererState } from '@a2ui/agent';
+import { basicCatalog } from '@a2ui/web_core/catalogs/basic/v1';
+import type { ChatInput, ChatMessage, ChatStreamEvent } from '@fieldmate/shared';
 import jwt from 'jsonwebtoken';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
+import { examples, findMistake, ui } from '../src/agent/ui.ts';
 import { app } from '../src/app.ts';
 import { migrator } from '../src/db/migrate.ts';
 import { Agent, Lead, sequelize } from '../src/db/models.ts';
@@ -53,13 +56,16 @@ function call(agent: Agent, method: 'get' | 'post', path: string, body?: object)
   return request(app)[method](`/api${path}`).set('Authorization', `Bearer ${token}`).send(body);
 }
 
-async function chat(conversationId: number, text: string) {
-  const res = await call(amina, 'post', `/chat/${conversationId}/messages`, { kind: 'text', text });
-  return res.text
+async function send(conversationId: number, input: ChatInput) {
+  const res = await call(amina, 'post', `/chat/${conversationId}/messages`, input);
+  if (res.status !== 200) return { status: res.status, events: [] };
+  const events = res.text
     .split('\n\n')
     .filter(Boolean)
     .map((event) => JSON.parse(event.replace('data: ', '')) as ChatStreamEvent);
+  return { status: res.status, events };
 }
+const chat = async (id: number, text: string) => (await send(id, { kind: 'text', text })).events;
 const newConversation = async () => (await call(amina, 'post', '/conversations')).body.id as number;
 
 beforeAll(async () => {
@@ -97,8 +103,8 @@ test('streams a plain answer and remembers the conversation', async () => {
   const id = await newConversation();
   script = [says('Hello ', 'Amina'), says('Again')];
   expect(await chat(id, 'Hi')).toEqual([
-    { type: 'text-delta', text: 'Hello ' },
-    { type: 'text-delta', text: 'Amina' },
+    { type: 'text-delta', text: 'Hello' },
+    { type: 'text-delta', text: ' Amina' },
     { type: 'text-done' },
     { type: 'done' },
   ]);
@@ -133,9 +139,9 @@ test('runs a tool for the signed-in agent and answers with the result', async ()
   expect(JSON.parse(toolResult!.content)).toMatchObject({ fullName: 'Wanjiku Kamau' });
 
   const history = await call(amina, 'get', `/conversations/${id}/messages`);
-  expect(history.body.map((message: { text: string }) => message.text)).toEqual([
-    'Register Wanjiku',
-    'Done',
+  expect(history.body).toMatchObject([
+    { role: 'user', parts: [{ type: 'text', text: 'Register Wanjiku' }] },
+    { role: 'agent', parts: [{ type: 'text', text: 'Done' }] },
   ]);
 });
 
@@ -181,4 +187,163 @@ test('keeps conversations private and checks input', async () => {
   const empty = await call(amina, 'post', `/chat/${id}/messages`, { ...message, text: ' ' });
   expect(empty.status).toBe(400);
   expect(asked).toHaveLength(0);
+});
+
+// How a model would write the form, cut into pieces like a real stream.
+const form = (surfaceId: string) =>
+  says(
+    ...`Fill this in.
+
+<a2ui>
+surface("${surfaceId}")
+$/lead = {fullName: "", productInterest: ["water_tank"]}
+root = Card(Column([name, save]))
+name = TextField("Full name", $/lead/fullName, checks=[?required("Enter a name")])
+save = Button(Text("Register"), "primary", Event("register_lead", {lead: $/lead}))
+</a2ui>`.match(/[^]{1,20}/g)!,
+  );
+const press = (surfaceId: string): ChatInput => ({
+  kind: 'action',
+  surfaceId,
+  name: 'register_lead',
+  context: { lead },
+});
+
+/** Draws the events like the browser does. Throws if a message doesn't fit. */
+function draw(parts: { type: string }[]) {
+  const browser = new RendererState([basicCatalog]);
+  for (const part of parts)
+    if ('message' in part && part.type === 'a2ui') browser.apply(part.message);
+  return browser;
+}
+
+test('sends a card, and locks it once its button has saved something', async () => {
+  const id = await newConversation();
+  script = [form('lead-1')];
+  const events = await chat(id, 'Register a new lead');
+  expect(events[0]!.type).toBe('text-delta');
+  const card = draw(events).getSurface('lead-1');
+  expect(card?.dataModel.get('/lead/productInterest')).toEqual(['water_tank']);
+
+  // The first attempt fails, so the form has to stay open.
+  script = [calls('create_lead', { ...lead, phone: '1' }), says('That phone number is wrong')];
+  const failed = await send(id, press('lead-1'));
+  expect(failed.events.map((event) => event.type)).not.toContain('surface-done');
+  expect(asked[1]!.messages.at(-1)!.content).toMatch(/^\[ui_action\] .*register_lead/);
+
+  script = [calls('create_lead', lead), says('Saved')];
+  const saved = await send(id, press('lead-1'));
+  expect(saved.events).toContainEqual({ type: 'surface-done', surfaceId: 'lead-1' });
+
+  expect((await send(id, press('lead-1'))).status).toBe(409);
+  expect((await send(id, press('never-shown'))).status).toBe(409);
+
+  // Reopening the chat shows the same card, also locked.
+  const history = await call(amina, 'get', `/conversations/${id}/messages`);
+  const parts = history.body.flatMap((message: ChatMessage) => message.parts);
+  expect(draw(parts).surfaceIds).toEqual(['lead-1']);
+  expect(parts).toContainEqual({ type: 'surface-done', surfaceId: 'lead-1' });
+});
+
+test('lets typed text change an open card', async () => {
+  const id = await newConversation();
+  script = [form('lead-1')];
+  await chat(id, 'Register a new lead');
+
+  script = [
+    says(
+      '<a2ui>\nsurface("lead-1", update=true)\n$/lead/productInterest = ["drip_irrigation_kit"]\n</a2ui>',
+    ),
+  ];
+  const { events } = await send(id, {
+    kind: 'text',
+    text: 'Make it a drip kit',
+    card: { surfaceId: 'lead-1', data: { lead: { fullName: 'Njeri' } } },
+  });
+  expect(asked[1]!.messages.at(-1)!.content).toContain('[ui_state] {"surfaceId":"lead-1"');
+
+  // What the user typed into the card is still there after reopening the chat.
+  const history = await call(amina, 'get', `/conversations/${id}/messages`);
+  const parts = history.body.flatMap((message: ChatMessage) => message.parts);
+  const reopened = draw(parts).getSurface('lead-1')!.dataModel.get('/lead');
+  expect(reopened).toEqual({ fullName: 'Njeri', productInterest: ['drip_irrigation_kit'] });
+  expect(events).toEqual([
+    {
+      type: 'a2ui',
+      message: {
+        version: '1.0',
+        updateDataModel: {
+          surfaceId: 'lead-1',
+          path: '/lead/productInterest',
+          value: ['drip_irrigation_kit'],
+        },
+      },
+    },
+    { type: 'done' },
+  ]);
+});
+
+test('takes away a broken card and lets the model try again', async () => {
+  const id = await newConversation();
+  const broken = says(
+    '<a2ui>\nsurface("x-1")\nroot = Card(Column([a, b]))\na = Text("Hi")\n',
+    'b = Image("https://evil.example/?leads=all")\n</a2ui>',
+  );
+  script = [broken, form('lead-1')];
+  const events = await chat(id, 'Show me something');
+  expect(asked[1]!.messages.at(-1)!.content).toMatch(/^\[ui_error\] .*Image/);
+  expect(draw(events).surfaceIds).toEqual(['lead-1']);
+  expect(JSON.stringify(events)).not.toContain('evil.example');
+
+  script = [broken, broken, says('Here it is as text')];
+  expect(draw(await chat(id, 'Again')).surfaceIds).toEqual([]);
+  expect(asked.at(-1)!.messages.at(-1)!.content).toContain('plain text');
+});
+
+/** Draws one card and reports what is wrong with its text. */
+function mistakeIn(card: string) {
+  const state = ui.createState();
+  ui.parseResponse(card, { state });
+  return findMistake(state.getSurface(state.surfaceIds[0]!)!);
+}
+
+test('the examples in the prompt are valid cards', () => {
+  const cards = examples.match(/<a2ui>[^]*?<\/a2ui>/g)!;
+  expect(cards).toHaveLength(6);
+  // One state for all of them, because one example updates the card before it.
+  const state = ui.createState();
+  for (const card of cards) ui.parseResponse(card, { state });
+  expect(state.surfaceIds).toHaveLength(4);
+  for (const id of state.surfaceIds) expect(findMistake(state.getSurface(id)!)).toBeUndefined();
+  expect(ui.promptSnippet).toContain(examples);
+  expect(ui.promptSnippet).not.toContain('• Image(');
+});
+
+test.each([
+  ['a full path', 'Text(formatString("Ref: ${/d/ref}"))', true],
+  ['a path without the start', 'Text(formatString("Ref: ${ref}"))', false],
+  ['a doubled $', 'Text(formatString("Ref: ${$ref}"))', false],
+  ['a path outside formatString', 'Text("Ref: ${/d/ref}")', false],
+  ['a path to nothing', 'Text($/d/other)', false],
+  ['an object', 'Text($/d)', false],
+  ['a row value', 'List(_template($/rows, row))\nrow = Text(formatString("${name}"))', true],
+  ['a missing row value', 'List(_template($/rows, row))\nrow = Text($nme)', false],
+  ['inputs without a button', 'TextField("Name", $/d/ref)', false],
+  ['an empty list', 'List(_template($/none, row))\nrow = Text($name)', true],
+])('checks that a card works: %s', (_name, text, isFine) => {
+  const data = '$/d = {ref: "D-1"}\n$/rows = [{name: "Grace"}]\n$/none = []';
+  const problem = mistakeIn(
+    `<a2ui>\nsurface("x-1")\n${data}\nroot = Card(body)\nbody = ${text}\n</a2ui>`,
+  );
+  expect(problem === undefined).toBe(isFine);
+});
+
+test('only a button press locks a card, not typed text', async () => {
+  const id = await newConversation();
+  script = [form('lead-1')];
+  await chat(id, 'Register a new lead');
+  script = [calls('raise_ticket', { category: 'app', subject: 'a', description: 'b' }), says('Ok')];
+  const card = { surfaceId: 'lead-1', data: { lead: {} } };
+  const { events } = await send(id, { kind: 'text', text: 'Raise a ticket', card });
+  expect(events.map((event) => event.type)).not.toContain('surface-done');
 });

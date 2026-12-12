@@ -32,6 +32,9 @@ function tool<S extends z.ZodObject>(
 
 const leadId = z.object({ leadId: input.id });
 
+/** Lists in the chat are shorter than on the normal screens. */
+const CARD_ROWS = 10;
+
 const TOOLS: Record<string, Tool> = {
   create_lead: tool(
     'Register a new lead. Only call this once the user has given every detail.',
@@ -40,16 +43,16 @@ const TOOLS: Record<string, Tool> = {
     leads.createLead,
   ),
   list_leads: tool(
-    'List the leads who have not paid yet, newest first, 20 per page. kyc_pending means waiting for KYC. Search matches name, ward, county or phone.',
+    'List the leads who have not paid yet, newest first, 10 per page. kyc_pending means waiting for KYC. Search matches name, ward, county or phone.',
     'Fetching your leads…',
     input.listLeadsInput,
-    leads.listLeads,
+    (agentId, args) => leads.listLeads(agentId, args, CARD_ROWS),
   ),
   list_customers: tool(
-    'List customers (leads who have paid), newest first, 20 per page.',
+    'List customers (leads who have paid), newest first, 10 per page.',
     'Fetching your customers…',
     input.listCustomersInput,
-    leads.listCustomers,
+    (agentId, args) => leads.listCustomers(agentId, args, CARD_ROWS),
   ),
   get_lead: tool(
     'Get one lead or customer with their KYC status and payments.',
@@ -64,7 +67,7 @@ const TOOLS: Record<string, Tool> = {
     (agentId, { leadId, ...kyc }) => leads.submitKyc(agentId, leadId, kyc),
   ),
   get_commissions: tool(
-    'Get commission totals between two dates (at most a year apart), per day, week or month.',
+    'Get commission totals between two dates (at most a year apart), per day, week or month. Pending is still waiting for approval. The rest is approved, which does not mean it has been paid out.',
     'Adding up your commissions…',
     input.commissionsInput,
     commissions.getCommissions,
@@ -108,22 +111,25 @@ export const toolDefinitions: ChatCompletionFunctionTool[] = Object.entries(TOOL
   }),
 );
 
+/** Tools that save something. Once one succeeds, the card that asked for it is finished. */
+const WRITES = ['create_lead', 'submit_kyc', 'raise_ticket', 'raise_dispute'];
+
 export const toolStatus = (name: string) => TOOLS[name]?.status ?? 'Working…';
 
 /**
- * Runs a tool and returns JSON for the model. Mistakes the model can fix or explain, such as an
+ * Runs a tool. The content is JSON for the model. Mistakes the model can fix or explain, such as an
  * invalid phone number, come back as { error }. Anything unexpected is thrown.
  */
 export async function runTool(agentId: number, name: string, args: string) {
+  const failed = (error: string) => ({ content: JSON.stringify({ error }), saved: false });
   try {
     const tool = TOOLS[name];
     if (!tool) throw new HttpError(404, `There is no tool called ${name}`);
-    return JSON.stringify(await tool.run(agentId, JSON.parse(args || '{}')));
+    const result = await tool.run(agentId, JSON.parse(args || '{}'));
+    return { content: JSON.stringify(result), saved: WRITES.includes(name) };
   } catch (error) {
-    if (error instanceof z.ZodError) return JSON.stringify({ error: z.prettifyError(error) });
-    if (error instanceof HttpError || error instanceof SyntaxError) {
-      return JSON.stringify({ error: error.message });
-    }
+    if (error instanceof z.ZodError) return failed(z.prettifyError(error));
+    if (error instanceof HttpError || error instanceof SyntaxError) return failed(error.message);
     throw error;
   }
 }

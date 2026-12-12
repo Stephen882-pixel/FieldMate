@@ -1,9 +1,15 @@
-import type { ChatMessage, ChatStreamEvent } from '@fieldmate/shared';
+import type { ChatMessage, ChatPart, ChatStreamEvent } from '@fieldmate/shared';
 
-export type Message = Pick<ChatMessage, 'role' | 'text'> & {
-  /** True while the text is still arriving. */
-  open?: boolean;
-};
+/** One thing in the thread: a text bubble, or the place where a card is drawn. */
+export type Item =
+  | {
+      type: 'text';
+      role: ChatMessage['role'];
+      text: string;
+      /** True while the text is still arriving. */
+      open?: boolean;
+    }
+  | { type: 'card'; surfaceId: string; done?: boolean };
 
 /** Reads Server-Sent Events. One event can arrive in pieces, and one piece can hold several. */
 export async function* readEvents(stream: ReadableStream<string>): AsyncGenerator<ChatStreamEvent> {
@@ -19,16 +25,54 @@ export async function* readEvents(stream: ReadableStream<string>): AsyncGenerato
   }
 }
 
-/** Adds streamed text to the message being written, or starts a new one. */
-export function addEvent(messages: Message[], event: ChatStreamEvent): Message[] {
-  const last = messages.at(-1);
-  const current = last?.open ? last : undefined;
+/** Adds one streamed event to the thread. */
+export function addEvent(items: Item[], event: ChatStreamEvent): Item[] {
+  const last = items.at(-1);
+  const writing = last?.type === 'text' && last.open ? last : undefined;
+
   if (event.type === 'text-delta') {
-    if (!current) return [...messages, { role: 'agent', text: event.text, open: true }];
-    return [...messages.slice(0, -1), { ...current, text: current.text + event.text }];
+    if (!writing) return [...items, { type: 'text', role: 'agent', text: event.text, open: true }];
+    return [...items.slice(0, -1), { ...writing, text: writing.text + event.text }];
   }
-  if (event.type === 'text-done' && current) {
-    return [...messages.slice(0, -1), { role: 'agent', text: current.text }];
+  if (event.type === 'text-done' && writing) {
+    return [...items.slice(0, -1), { ...writing, open: false }];
   }
-  return messages;
+  if (event.type === 'a2ui' || event.type === 'surface-done') return addCardPart(items, event);
+  return items;
+}
+
+/** Builds the thread of an earlier conversation. */
+export function fromHistory(messages: ChatMessage[]): Item[] {
+  return messages.reduce<Item[]>(
+    (items, { role, parts }) =>
+      parts.reduce<Item[]>(
+        (items, part) =>
+          part.type === 'text'
+            ? [...items, { type: 'text', role, text: part.text }]
+            : addCardPart(items, part),
+        items,
+      ),
+    [],
+  );
+}
+
+/**
+ * A card has one place in the thread, where it was created. Later messages change the card itself,
+ * which cards.ts takes care of.
+ */
+function addCardPart(items: Item[], part: Exclude<ChatPart, { type: 'text' }>): Item[] {
+  if (part.type === 'surface-done') {
+    return items.map((item) =>
+      item.type === 'card' && item.surfaceId === part.surfaceId ? { ...item, done: true } : item,
+    );
+  }
+  const { message } = part;
+  if ('createSurface' in message) {
+    return [...items, { type: 'card', surfaceId: message.createSurface.surfaceId }];
+  }
+  if ('deleteSurface' in message) {
+    const { surfaceId } = message.deleteSurface;
+    return items.filter((item) => item.type !== 'card' || item.surfaceId !== surfaceId);
+  }
+  return items;
 }

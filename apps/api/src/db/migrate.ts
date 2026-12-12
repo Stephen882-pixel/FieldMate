@@ -1,12 +1,14 @@
 import { SequelizeStorage, Umzug } from 'umzug';
 import * as initial from './migrations/001-initial.ts';
 import * as chat from './migrations/002-chat.ts';
+import * as chatDisplay from './migrations/003-chat-display.ts';
 import { sequelize } from './models.ts';
 
 export const migrator = new Umzug({
   migrations: [
     { name: '001-initial', ...initial },
     { name: '002-chat', ...chat },
+    { name: '003-chat-display', ...chatDisplay },
   ],
   context: sequelize,
   storage: new SequelizeStorage({ sequelize }),

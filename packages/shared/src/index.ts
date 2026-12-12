@@ -1,3 +1,5 @@
+import type { AgentToRendererMessage } from '@a2ui/web_core/v1_0';
+
 // What the API sends over the wire. Dates are ISO strings, amounts are whole shillings.
 
 export const PRODUCTS = ['solar_water_pump', 'water_tank', 'drip_irrigation_kit'] as const;
@@ -68,12 +70,27 @@ export type Ticket = {
 };
 
 export type Conversation = { id: number; title: string; updatedAt: string };
-export type ChatMessage = { id: number; role: 'user' | 'agent'; text: string };
+
+/** Something the user saw in the chat. Cards are A2UI surfaces, built up by their messages. */
+export type ChatPart =
+  | { type: 'text'; text: string }
+  | { type: 'a2ui'; message: AgentToRendererMessage }
+  /** The card was submitted, so it is read-only from here on. */
+  | { type: 'surface-done'; surfaceId: string };
+export type ChatMessage = { id: number; role: 'user' | 'agent'; parts: ChatPart[] };
 
 /** What the chat endpoint streams back, one Server-Sent Event each. */
 export type ChatStreamEvent =
   | { type: 'text-delta'; text: string }
   | { type: 'text-done' }
+  | Exclude<ChatPart, { type: 'text' }>
   | { type: 'tool-status'; text: string }
   | { type: 'error'; message: string }
   | { type: 'done' };
+
+/** What the chat endpoint accepts: typed text, or a button pressed on a card. */
+export type ChatInput =
+  | { kind: 'text'; text: string; card?: CardData }
+  | ({ kind: 'action'; name: string; context: Record<string, unknown> } & CardData);
+/** A card, with what the user has filled in so far. */
+export type CardData = { surfaceId: string; data?: unknown };

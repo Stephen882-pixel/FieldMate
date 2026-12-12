@@ -9,8 +9,6 @@ import type {
   submitKycInput,
 } from '../schemas.ts';
 
-const PAGE_SIZE = 20;
-
 export function createLead(agentId: number, input: z.infer<typeof createLeadInput>) {
   return Lead.create({ ...input, agentId });
 }
@@ -19,6 +17,7 @@ export function createLead(agentId: number, input: z.infer<typeof createLeadInpu
 export async function listLeads(
   agentId: number,
   { status, search, page }: z.infer<typeof listLeadsInput>,
+  pageSize = 20,
 ) {
   const where: WhereOptions<Lead> = { agentId, status: status ?? { [Op.ne]: 'customer' } };
   if (search) {
@@ -33,14 +32,18 @@ export async function listLeads(
       ['createdAt', 'DESC'],
       ['id', 'DESC'],
     ],
-    limit: PAGE_SIZE,
-    offset: (page - 1) * PAGE_SIZE,
+    limit: pageSize,
+    offset: (page - 1) * pageSize,
   });
-  return { items: rows, total: count, page, pageSize: PAGE_SIZE };
+  return { items: rows, total: count, page, pageSize };
 }
 
-export function listCustomers(agentId: number, input: z.infer<typeof listCustomersInput>) {
-  return listLeads(agentId, { ...input, status: 'customer' });
+export function listCustomers(
+  agentId: number,
+  input: z.infer<typeof listCustomersInput>,
+  pageSize?: number,
+) {
+  return listLeads(agentId, { ...input, status: 'customer' }, pageSize);
 }
 
 export async function getLead(agentId: number, leadId: number) {

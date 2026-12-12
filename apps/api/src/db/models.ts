@@ -8,7 +8,7 @@ import {
   type InferCreationAttributes,
   type NonAttribute,
 } from 'sequelize';
-import type { CommissionStatus, LeadStatus, Product } from '@fieldmate/shared';
+import type { ChatPart, CommissionStatus, LeadStatus, Product } from '@fieldmate/shared';
 import { config } from '../config.ts';
 
 export const sequelize = new Sequelize(config.DATABASE_URL, {
@@ -210,7 +210,7 @@ Conversation.init(
   { sequelize, tableName: 'conversations', timestamps: true },
 );
 
-/** One step of a conversation. Ordered by id. */
+/** One message of a conversation, as the model saw it and as the user saw it. Ordered by id. */
 export class ChatEvent extends Model<
   InferAttributes<ChatEvent>,
   InferCreationAttributes<ChatEvent>
@@ -218,10 +218,10 @@ export class ChatEvent extends Model<
   declare id: CreationOptional<number>;
   declare conversationId: number;
   declare role: 'user' | 'agent';
-  /** text is shown in the chat. tool (calls and their results) is only for the model. */
-  declare kind: 'text' | 'tool';
-  /** The exact message the model saw or wrote, so a conversation can be continued as it was. */
+  /** The exact message for the model, so a conversation can be continued as it was. */
   declare payload: ChatCompletionMessageParam;
+  /** What appeared in the chat. Empty for messages only the model sees, like tool results. */
+  declare display: ChatPart[];
   declare createdAt: CreationOptional<Date>;
 }
 ChatEvent.init(
@@ -229,8 +229,8 @@ ChatEvent.init(
     id: id(),
     conversationId: integer(),
     role: text(),
-    kind: text(),
     payload: { type: DataTypes.JSONB, allowNull: false },
+    display: { type: DataTypes.JSONB, allowNull: false },
     createdAt: now(),
   },
   { sequelize, tableName: 'chat_events' },

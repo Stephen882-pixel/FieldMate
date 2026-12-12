@@ -67,7 +67,18 @@ export const raiseDisputeInput = z.object({
 });
 export const listTicketsInput = z.object({ status: z.enum(TICKET_STATUSES).optional() });
 
-export const chatMessageInput = z.object({
-  kind: z.literal('text'),
-  text: z.string().trim().min(1).max(4000),
-});
+const card = { surfaceId: z.string().min(1).max(200), data: z.unknown().optional() };
+
+export const chatInput = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('text'),
+    text: z.string().trim().min(1).max(4000),
+    card: z.object(card).optional(),
+  }),
+  z.object({
+    kind: z.literal('action'),
+    name: z.string().min(1).max(200),
+    context: z.record(z.string(), z.unknown()),
+    ...card,
+  }),
+]);

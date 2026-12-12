@@ -1,7 +1,8 @@
+import { A2uiSurface, MarkdownComponentContext } from '@a2ui/react';
 import { ChevronLeft, SendHorizontal, Sparkles, SquarePen } from 'lucide-react';
 import { useEffect, useRef, type KeyboardEvent } from 'react';
-import Markdown from 'react-markdown';
 import { useOnline } from '../useOnline.ts';
+import { Markdown } from './Markdown.tsx';
 import type { Chat } from './useChat.ts';
 
 const SUGGESTIONS = [
@@ -12,28 +13,30 @@ const SUGGESTIONS = [
 ];
 
 export default function ChatPanel({ chat }: { chat: Chat }) {
-  const { messages, draft, status, error } = chat;
+  const { items, draft, status, error } = chat;
   const online = useOnline();
   const thread = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
-  const canSend = online && status === null;
+  const last = items.at(-1);
+  const isWriting = last?.type === 'text' && last.open;
+  const isBusy = status !== null;
+  const canSend = online && !isBusy;
 
   useEffect(() => {
     input.current?.focus();
   }, []);
 
   // The thread stays at the bottom by itself, unless the user has scrolled up to read.
-  // Sending a message always brings them back down.
-  const sent = messages.filter((message) => message.role === 'user').length;
+  // Sending something always brings them back down.
   useEffect(() => {
-    thread.current?.scrollTo(0, 0);
-  }, [sent]);
+    if (isBusy) thread.current?.scrollTo(0, 0);
+  }, [isBusy]);
 
   function submit() {
     const text = draft.trim();
     if (!text || !canSend) return;
     chat.setDraft('');
-    void chat.send(text);
+    chat.send(text);
   }
   function onKeyDown(event: KeyboardEvent) {
     if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
@@ -66,25 +69,39 @@ export default function ChatPanel({ chat }: { chat: Chat }) {
 
       <div className="thread" ref={thread}>
         <div className="thread-items" role="log">
-          {messages.length === 0 && (
+          {items.length === 0 && (
             <p className="bubble">
               Hi. I can register leads, look up leads and customers, add up your commissions, and
               raise tickets or disputes. What do you need?
             </p>
           )}
-          {messages.map((message, i) =>
-            message.role === 'user' ? (
-              <p key={i} className="bubble bubble-user">
-                {message.text}
-              </p>
-            ) : (
-              <div key={i} className="bubble">
-                {/* No images: loading one would tell its server what the assistant wrote. */}
-                <Markdown disallowedElements={['img']}>{message.text}</Markdown>
-              </div>
-            ),
-          )}
-          {status && !messages.at(-1)?.open && (
+          <MarkdownComponentContext value={Markdown}>
+            {items.map((item, i) => {
+              if (item.type === 'card') {
+                const surface = chat.getCard(item.surfaceId);
+                return (
+                  // inert: no clicks while a reply is coming, or after the card was submitted.
+                  <div
+                    key={item.surfaceId}
+                    className={item.done ? 'card-slot card-done' : 'card-slot'}
+                    inert={item.done || isBusy}
+                  >
+                    {surface && <A2uiSurface surface={surface} />}
+                  </div>
+                );
+              }
+              return item.role === 'user' ? (
+                <p key={i} className="bubble bubble-user">
+                  {item.text}
+                </p>
+              ) : (
+                <div key={i} className="bubble">
+                  <Markdown markdown={item.text} />
+                </div>
+              );
+            })}
+          </MarkdownComponentContext>
+          {status && !isWriting && (
             <p className="chat-status" role="status">
               {status}
             </p>
@@ -99,7 +116,7 @@ export default function ChatPanel({ chat }: { chat: Chat }) {
 
       <div className="suggestions">
         {SUGGESTIONS.map(({ label, message }) => (
-          <button key={label} disabled={!canSend} onClick={() => void chat.send(message)}>
+          <button key={label} disabled={!canSend} onClick={() => chat.send(message)}>
             {label}
           </button>
         ))}

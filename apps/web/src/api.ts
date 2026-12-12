@@ -32,22 +32,36 @@ export function get<T>(path: string, query: Record<string, string | number | und
   });
 }
 
-export function post<T>(path: string, body: unknown) {
-  return request<T>(path, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${getSession()?.token}`,
-    },
-    body: JSON.stringify(body),
-  });
+export async function post<T>(path: string, body: unknown): Promise<T> {
+  return (await send(path, postAs(body))).json();
 }
 
+/** POST that answers with a stream of text, such as the chat. */
+export async function postForStream(path: string, body: unknown, signal: AbortSignal) {
+  const res = await send(path, { ...postAs(body), signal });
+  return res.body!.pipeThrough(new TextDecoderStream());
+}
+
+const postAs = (body: unknown): RequestInit => ({
+  method: 'POST',
+  headers: {
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${getSession()?.token}`,
+  },
+  body: JSON.stringify(body),
+});
+
 async function request<T>(path: string, init: RequestInit): Promise<T> {
+  return (await send(path, init)).json();
+}
+
+async function send(path: string, init: RequestInit) {
   const res = await fetch(`/api${path}`, init).catch(() => null);
   if (!res) throw new Error(UNREACHABLE);
   if (res.status === 401 && getSession()) logout();
-  const body = await res.json().catch(() => null);
-  if (!res.ok) throw new Error(body?.error ?? UNREACHABLE);
-  return body;
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new Error(body?.error ?? UNREACHABLE);
+  }
+  return res;
 }

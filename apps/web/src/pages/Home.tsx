@@ -1,9 +1,19 @@
 import type { Agent, HomeSummary } from '@fieldmate/shared';
 import { useQuery } from '@tanstack/react-query';
-import { Link } from 'react-router';
+import { CircleHelp, IdCard, TriangleAlert, UserPlus } from 'lucide-react';
+import { Link, useOutletContext } from 'react-router';
 import { get } from '../api.ts';
+import type { Chat } from '../chat/useChat.ts';
 import { QueryState } from '../components/QueryState.tsx';
 import { initials, kes, relativeDay } from '../format.ts';
+
+/** Each one opens the chat with this message already sent. */
+const QUICK_ACTIONS = [
+  { label: 'Register lead', message: 'Register a new lead', Icon: UserPlus },
+  { label: 'Do KYC', message: 'Do KYC for a lead', Icon: IdCard },
+  { label: 'Raise ticket', message: 'Raise a support ticket', Icon: CircleHelp },
+  { label: 'Raise dispute', message: 'Raise a dispute', Icon: TriangleAlert },
+];
 
 export function Home({ agent }: { agent: Agent }) {
   const query = useQuery({ queryKey: ['home'], queryFn: () => get<HomeSummary>('/home') });
@@ -50,6 +60,8 @@ function Summary({ summary: { commission, counts, recentActivity } }: { summary:
         </Link>
       </section>
 
+      <QuickActions />
+
       <section className="stack">
         <h2>Recent activity</h2>
         <ul className="card list">
@@ -67,6 +79,23 @@ function Summary({ summary: { commission, counts, recentActivity } }: { summary:
         </ul>
       </section>
     </>
+  );
+}
+
+function QuickActions() {
+  const { ask } = useOutletContext<Chat>();
+  return (
+    <section className="stack">
+      <h2>Quick actions</h2>
+      <div className="actions">
+        {QUICK_ACTIONS.map(({ label, message, Icon }) => (
+          <button key={label} className="action" onClick={() => ask(message)}>
+            <Icon size={20} aria-hidden />
+            {label}
+          </button>
+        ))}
+      </div>
+    </section>
   );
 }
 

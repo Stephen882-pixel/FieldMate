@@ -4,7 +4,7 @@ A sales app for field agents who sell farm products, with an AI assistant that a
 interactive UI. It is a project for learning [A2UI](https://a2ui.org) (Agent-to-User Interface).
 
 Build order: API (done) → web app (done) → agent tools (done) → A2UI trial run
-(done) → A2UI chat widget.
+(done) → chat (done) → A2UI in the chat.
 
 Learning A2UI? Start with [docs/A2UI-NOTES.md](docs/A2UI-NOTES.md).
 
@@ -72,6 +72,10 @@ signed-in agent's data. Amounts are whole shillings (KES), dates are `YYYY-MM-DD
 4. When the model answers without calling a tool, the turn is over.
 
 Tools get the agent's id from the login token. The model never chooses whose data it sees.
+
+In the web app, `apps/web/src/chat` has the rest: `useChat.ts` holds the conversation, `stream.ts`
+reads the reply as it arrives, and `ChatPanel.tsx` draws it. Quick actions on the home screen open the
+chat with a message already sent.
 
 To try it from a terminal, set `DEEPSEEK_API_KEY` in `.env`, restart the API, then:
 
